@@ -175,57 +175,18 @@ pub trait ReleaseUpdate {
         let release = match self.target_version() {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
-                let releases = self.get_latest_releases(&current_version)?;
-                let release = {
-                    // Filter compatible version
-                    let compatible_releases = releases
-                        .iter()
-                        .filter(|r| {
-                            version::bump_is_compatible(&current_version, &r.version)
-                                .unwrap_or(false)
-                        })
-                        .collect::<Vec<_>>();
-
-                    // Get the first version
-                    let release = compatible_releases.first().cloned();
-                    if let Some(release) = release {
-                        println(
-                            show_output,
-                            &format!(
-                                "v{} ({} versions compatible)",
-                                release.version,
-                                compatible_releases.len()
-                            ),
-                        );
-                        release.clone()
-                    } else {
-                        let release = releases.first();
-                        if let Some(release) = release {
-                            println(
-                                show_output,
-                                &format!(
-                                    "v{} ({} versions available)",
-                                    release.version,
-                                    releases.len()
-                                ),
-                            );
-                            release.clone()
-                        } else {
-                            return Ok(UpdateStatus::UpToDate);
-                        }
-                    }
-                };
+                let release = self.get_latest_release()?;
 
                 {
                     println(
                         show_output,
                         &format!(
                             "New release found! v{} --> v{}",
-                            current_version, release.version
+                            current_version, release.version.trim_start_matches("cargo-near-v")
                         ),
                     );
                     let qualifier =
-                        if version::bump_is_compatible(&current_version, &release.version)? {
+                        if version::bump_is_compatible(&current_version, &release.version.trim_start_matches("cargo-near-v"))? {
                             ""
                         } else {
                             "*NOT* "
