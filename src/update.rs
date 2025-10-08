@@ -175,7 +175,46 @@ pub trait ReleaseUpdate {
         let release = match self.target_version() {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
-                let release = self.get_latest_release()?;
+                let releases = self.get_latest_releases(&current_version)?;
+                let release = {
+                    // Filter compatible version
+                    let compatible_releases = releases
+                        .iter()
+                        .filter(|r| {
+                            version::bump_is_compatible(&current_version, &r.version.trim_start_matches("cargo-near-v"))
+                            .unwrap_or(false)
+                        })
+                        .collect::<Vec<_>>();
+                    
+                    // Get the first version
+                    let release = compatible_releases.first().cloned();
+                    if let Some(release) = release {
+                        println(
+                            show_output,
+                            &format!(
+                                "v{} ({} versions compatible)",
+                                release.version.trim_start_matches("cargo-near-v"),
+                                compatible_releases.len()
+                            ),
+                        );
+                        release.clone()
+                    } else {
+                        let release = releases.first();
+                        if let Some(release) = release {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions available)",
+                                    release.version.trim_start_matches("cargo-near-v"),
+                                    releases.len()
+                                ),
+                            );
+                            release.clone()
+                        } else {
+                            return Ok(UpdateStatus::UpToDate);
+                        }
+                    }
+                };
 
                 {
                     println(
