@@ -576,7 +576,11 @@ impl ReleaseUpdate for Update {
                     .map(Release::from_release)
                     .filter(|r| {
                         r.as_ref().map_or(false, |r| {
-                            bump_is_greater(current_version, &r.version).unwrap_or(false)
+                            bump_is_greater(
+                                current_version,
+                                &r.version.trim_start_matches("cargo-near-v"),
+                            )
+                            .unwrap_or(false)
                         })
                     })
                     .collect::<Result<Vec<Release>>>()
