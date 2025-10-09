@@ -239,6 +239,7 @@ pub struct UpdateBuilder {
     show_output: bool,
     no_confirm: bool,
     current_version: Option<String>,
+    prefix_version: Option<String>,
     target_version: Option<String>,
     progress_template: String,
     progress_chars: String,
@@ -275,6 +276,16 @@ impl UpdateBuilder {
     /// The `cargo_crate_version!` macro can be used to pull the version from your `Cargo.toml`
     pub fn current_version(&mut self, ver: &str) -> &mut Self {
         self.current_version = Some(ver.to_owned());
+        self
+    }
+
+    /// Set the prefix if it is used in the release. It will be used to handle subsequent releases:
+    /// `/repos/:owner/:repo/releases/your-prefix-v0.0.1`
+    ///
+    /// If not specified, the default release variant is used:
+    /// `/repos/:owner/:repo/releases/0.0.1`
+    pub fn prefix_version(&mut self, ver: &str) -> &mut Self {
+        self.prefix_version = Some(ver.to_owned());
         self
     }
 
@@ -453,6 +464,7 @@ impl UpdateBuilder {
             } else {
                 bail!(Error::Config, "`current_version` required")
             },
+            prefix_version: self.prefix_version.clone(),
             target_version: self.target_version.as_ref().map(|v| v.to_owned()),
             show_download_progress: self.show_download_progress,
             progress_template: self.progress_template.clone(),
@@ -474,6 +486,7 @@ pub struct Update {
     repo_name: String,
     target: String,
     current_version: String,
+    prefix_version: Option<String>,
     target_version: Option<String>,
     bin_name: String,
     bin_install_path: PathBuf,
@@ -553,7 +566,13 @@ impl ReleaseUpdate for Update {
                     .map(Release::from_release_gitlab)
                     .filter(|r| {
                         r.as_ref().map_or(false, |r| {
-                            bump_is_greater(current_version, &r.version).unwrap_or(false)
+                            bump_is_greater(
+                                current_version,
+                                &r.version.trim_start_matches(
+                                    &self.prefix_version.clone().unwrap_or_default(),
+                                ),
+                            )
+                            .unwrap_or(false)
                         })
                     })
                     .collect::<Result<Vec<Release>>>()
@@ -599,6 +618,10 @@ impl ReleaseUpdate for Update {
 
     fn target_version(&self) -> Option<String> {
         self.target_version.clone()
+    }
+
+    fn prefix_version(&self) -> Option<String> {
+        self.prefix_version.clone()
     }
 
     fn bin_name(&self) -> String {
@@ -661,6 +684,7 @@ impl Default for UpdateBuilder {
             show_output: true,
             no_confirm: false,
             current_version: None,
+            prefix_version: None,
             target_version: None,
             progress_template: DEFAULT_PROGRESS_TEMPLATE.to_string(),
             progress_chars: DEFAULT_PROGRESS_CHARS.to_string(),

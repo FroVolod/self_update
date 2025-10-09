@@ -96,6 +96,10 @@ pub trait ReleaseUpdate {
     /// Target version optionally specified for the update
     fn target_version(&self) -> Option<String>;
 
+    /// An additional prefix that can be added to the major release version in a project
+    /// (e.g. "cargo-near-v" in release: cargo-near-v0.17.0)
+    fn prefix_version(&self) -> Option<String>;
+
     /// Optional identifier of determining the asset among multiple matches
     fn identifier(&self) -> Option<String> {
         None
@@ -164,6 +168,8 @@ pub trait ReleaseUpdate {
         let bin_name = self.bin_name();
 
         let current_version = self.current_version();
+        let prefix_version = self.prefix_version().unwrap_or_default();
+
         let target = self.target();
         let show_output = self.show_output();
         println(show_output, &format!("Checking target-arch... {}", target));
@@ -175,22 +181,67 @@ pub trait ReleaseUpdate {
         let release = match self.target_version() {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
-                let release = self.get_latest_release()?;
+                let releases = self.get_latest_releases(&current_version)?;
+                let release = {
+                    // Filter compatible version
+                    let compatible_releases = releases
+                        .iter()
+                        .filter(|r| {
+                            version::bump_is_compatible(
+                                &current_version,
+                                &r.version.trim_start_matches(&prefix_version),
+                            )
+                            .unwrap_or(false)
+                        })
+                        .collect::<Vec<_>>();
+
+                    // Get the first version
+                    let release = compatible_releases.first().cloned();
+                    if let Some(release) = release {
+                        println(
+                            show_output,
+                            &format!(
+                                "v{} ({} versions compatible)",
+                                release.version.trim_start_matches(&prefix_version),
+                                compatible_releases.len()
+                            ),
+                        );
+                        release.clone()
+                    } else {
+                        let release = releases.first();
+                        if let Some(release) = release {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions available)",
+                                    release.version.trim_start_matches(&prefix_version),
+                                    releases.len()
+                                ),
+                            );
+                            release.clone()
+                        } else {
+                            return Ok(UpdateStatus::UpToDate);
+                        }
+                    }
+                };
 
                 {
                     println(
                         show_output,
                         &format!(
                             "New release found! v{} --> v{}",
-                            current_version, release.version.trim_start_matches("cargo-near-v")
+                            current_version,
+                            release.version.trim_start_matches(&prefix_version)
                         ),
                     );
-                    let qualifier =
-                        if version::bump_is_compatible(&current_version, &release.version.trim_start_matches("cargo-near-v"))? {
-                            ""
-                        } else {
-                            "*NOT* "
-                        };
+                    let qualifier = if version::bump_is_compatible(
+                        &current_version,
+                        &release.version.trim_start_matches(&prefix_version),
+                    )? {
+                        ""
+                    } else {
+                        "*NOT* "
+                    };
                     println(
                         show_output,
                         &format!("New release is {}compatible", qualifier),
