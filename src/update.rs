@@ -178,6 +178,8 @@ pub trait ReleaseUpdate {
             &format!("Checking current version... v{}", current_version),
         );
 
+        let prompt_confirmation = !self.no_confirm();
+
         let release = match self.target_version() {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
@@ -198,15 +200,35 @@ pub trait ReleaseUpdate {
                     // Get the first version
                     let release = compatible_releases.first().cloned();
                     if let Some(release) = release {
-                        println(
-                            show_output,
-                            &format!(
-                                "v{} ({} versions compatible)",
-                                release.version.trim_start_matches(&prefix_version),
-                                compatible_releases.len()
-                            ),
-                        );
-                        release.clone()
+                        if release.version == releases[0].version {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions compatible)",
+                                    release.version.trim_start_matches(&prefix_version),
+                                    compatible_releases.len(),
+                                ),
+                            );
+                            release.clone()
+                        } else {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions compatible)   v{} (version is *NOT* compatible)",
+                                    release.version.trim_start_matches(&prefix_version),
+                                    compatible_releases.len(),
+                                    releases[0].version.trim_start_matches(&prefix_version)
+                                ),
+                            );
+                            if prompt_confirmation
+                                && confirm("Do you want to use an incompatible release? [Y/n] ")
+                                    .is_ok()
+                            {
+                                releases[0].clone()
+                            } else {
+                                release.clone()
+                            }
+                        }
                     } else {
                         let release = releases.first();
                         if let Some(release) = release {
@@ -262,7 +284,6 @@ pub trait ReleaseUpdate {
                 format_err!(Error::Release, "No asset found for target: `{}`", target)
             })?;
 
-        let prompt_confirmation = !self.no_confirm();
         if self.show_output() || prompt_confirmation {
             println!("\n{} release status:", bin_name);
             println!("  * Current exe: {:?}", bin_install_path);
