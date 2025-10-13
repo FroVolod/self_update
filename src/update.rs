@@ -184,6 +184,10 @@ pub trait ReleaseUpdate {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
                 let releases = self.get_latest_releases(&current_version)?;
+                if releases.is_empty() {
+                    println(show_output, &format!("v{}", current_version));
+                    return Ok(UpdateStatus::UpToDate);
+                }
                 let release = {
                     // Filter compatible version
                     let compatible_releases = releases
@@ -191,16 +195,16 @@ pub trait ReleaseUpdate {
                         .filter(|r| {
                             version::bump_is_compatible(
                                 &current_version,
-                                &r.version.trim_start_matches(&prefix_version),
+                                r.version.trim_start_matches(&prefix_version),
                             )
                             .unwrap_or(false)
                         })
                         .collect::<Vec<_>>();
 
                     // Get the first version
-                    let release = compatible_releases.first().cloned();
-                    if let Some(release) = release {
-                        if release.version == releases[0].version {
+                    let compatible_release = compatible_releases.first().cloned();
+                    match compatible_release {
+                        Some(release) if release.version == releases[0].version => {
                             println(
                                 show_output,
                                 &format!(
@@ -210,7 +214,8 @@ pub trait ReleaseUpdate {
                                 ),
                             );
                             release.clone()
-                        } else {
+                        }
+                        Some(release) => {
                             println(
                                 show_output,
                                 &format!(
@@ -229,20 +234,16 @@ pub trait ReleaseUpdate {
                                 release.clone()
                             }
                         }
-                    } else {
-                        let release = releases.first();
-                        if let Some(release) = release {
+                        None => {
                             println(
                                 show_output,
                                 &format!(
                                     "v{} ({} versions available)",
-                                    release.version.trim_start_matches(&prefix_version),
+                                    releases[0].version.trim_start_matches(&prefix_version),
                                     releases.len()
                                 ),
                             );
-                            release.clone()
-                        } else {
-                            return Ok(UpdateStatus::UpToDate);
+                            releases[0].clone()
                         }
                     }
                 };
@@ -258,7 +259,7 @@ pub trait ReleaseUpdate {
                     );
                     let qualifier = if version::bump_is_compatible(
                         &current_version,
-                        &release.version.trim_start_matches(&prefix_version),
+                        release.version.trim_start_matches(&prefix_version),
                     )? {
                         ""
                     } else {
