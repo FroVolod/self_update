@@ -219,10 +219,10 @@ pub trait ReleaseUpdate {
                             println(
                                 show_output,
                                 &format!(
-                                    "v{} ({} versions compatible)   v{} (version is *NOT* compatible)",
+                                    "v{} ({} versions compatible)\n{:>43} (version is *NOT* compatible)",
                                     release.version.trim_start_matches(&prefix_version),
                                     compatible_releases.len(),
-                                    releases[0].version.trim_start_matches(&prefix_version)
+                                    releases[0].version.replacen(&prefix_version, "... v", 1)
                                 ),
                             );
                             if prompt_confirmation
