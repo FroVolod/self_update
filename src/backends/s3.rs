@@ -483,7 +483,7 @@ impl ReleaseUpdate for Update {
             .filter(|r| {
                 bump_is_greater(
                     current_version,
-                    &r.version
+                    r.version
                         .trim_start_matches(&self.prefix_version.clone().unwrap_or_default()),
                 )
                 .unwrap_or(false)

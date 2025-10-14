@@ -178,10 +178,16 @@ pub trait ReleaseUpdate {
             &format!("Checking current version... v{}", current_version),
         );
 
+        let prompt_confirmation = !self.no_confirm();
+
         let release = match self.target_version() {
             None => {
                 print_flush(show_output, "Checking latest released version... ")?;
                 let releases = self.get_latest_releases(&current_version)?;
+                if releases.is_empty() {
+                    println(show_output, &format!("v{}", current_version));
+                    return Ok(UpdateStatus::UpToDate);
+                }
                 let release = {
                     // Filter compatible version
                     let compatible_releases = releases
@@ -189,38 +195,55 @@ pub trait ReleaseUpdate {
                         .filter(|r| {
                             version::bump_is_compatible(
                                 &current_version,
-                                &r.version.trim_start_matches(&prefix_version),
+                                r.version.trim_start_matches(&prefix_version),
                             )
                             .unwrap_or(false)
                         })
                         .collect::<Vec<_>>();
 
                     // Get the first version
-                    let release = compatible_releases.first().cloned();
-                    if let Some(release) = release {
-                        println(
-                            show_output,
-                            &format!(
-                                "v{} ({} versions compatible)",
-                                release.version.trim_start_matches(&prefix_version),
-                                compatible_releases.len()
-                            ),
-                        );
-                        release.clone()
-                    } else {
-                        let release = releases.first();
-                        if let Some(release) = release {
+                    let compatible_release = compatible_releases.first().cloned();
+                    match compatible_release {
+                        Some(release) if release.version == releases[0].version => {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions compatible)",
+                                    release.version.trim_start_matches(&prefix_version),
+                                    compatible_releases.len(),
+                                ),
+                            );
+                            release.clone()
+                        }
+                        Some(release) => {
+                            println(
+                                show_output,
+                                &format!(
+                                    "v{} ({} versions compatible)\n{:>43} (version is *NOT* compatible)",
+                                    release.version.trim_start_matches(&prefix_version),
+                                    compatible_releases.len(),
+                                    releases[0].version.replacen(&prefix_version, "... v", 1)
+                                ),
+                            );
+                            if prompt_confirmation
+                                && confirm("Do you want to use an incompatible release? [Y/n] ")
+                                    .is_ok()
+                            {
+                                releases[0].clone()
+                            } else {
+                                release.clone()
+                            }
+                        }
+                        None => {
                             println(
                                 show_output,
                                 &format!(
                                     "v{} ({} versions available)",
-                                    release.version.trim_start_matches(&prefix_version),
+                                    releases[0].version.trim_start_matches(&prefix_version),
                                     releases.len()
                                 ),
                             );
-                            release.clone()
-                        } else {
-                            return Ok(UpdateStatus::UpToDate);
+                            releases[0].clone()
                         }
                     }
                 };
@@ -236,7 +259,7 @@ pub trait ReleaseUpdate {
                     );
                     let qualifier = if version::bump_is_compatible(
                         &current_version,
-                        &release.version.trim_start_matches(&prefix_version),
+                        release.version.trim_start_matches(&prefix_version),
                     )? {
                         ""
                     } else {
@@ -262,7 +285,6 @@ pub trait ReleaseUpdate {
                 format_err!(Error::Release, "No asset found for target: `{}`", target)
             })?;
 
-        let prompt_confirmation = !self.no_confirm();
         if self.show_output() || prompt_confirmation {
             println!("\n{} release status:", bin_name);
             println!("  * Current exe: {:?}", bin_install_path);

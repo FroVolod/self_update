@@ -565,10 +565,10 @@ impl ReleaseUpdate for Update {
                     .iter()
                     .map(Release::from_release_gitlab)
                     .filter(|r| {
-                        r.as_ref().map_or(false, |r| {
+                        r.as_ref().is_ok_and(|r| {
                             bump_is_greater(
                                 current_version,
-                                &r.version.trim_start_matches(
+                                r.version.trim_start_matches(
                                     &self.prefix_version.clone().unwrap_or_default(),
                                 ),
                             )
